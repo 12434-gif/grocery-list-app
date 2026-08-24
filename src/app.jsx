@@ -1,206 +1,118 @@
-import { useEffect, useState } from "react";
-import axios from "axios";
+import { useState, useEffect } from 'react'
+import axios from 'axios'
+import '../frontend/src/App.css'
 
 function App() {
+  const [groceries, setGroceries] = useState([])
+  const [input, setInput] = useState('')
+  const [quantity, setQuantity] = useState(1)
+  const [category, setCategory] = useState('Other')
 
-  // Store grocery items
-  const [groceries, setGroceries] = useState([]);
+  const API_URL = 'http://localhost:5000'
 
-  // Form data
-  const [name, setName] = useState("");
-  const [quantity, setQuantity] = useState("");
-  const [category, setCategory] = useState("");
-
-  // Get data from MongoDB
   useEffect(() => {
-    getGroceries();
-  }, []);
+    fetchGroceries()
+  }, [])
 
-  function getGroceries() {
-
-    axios
-      .get("http://localhost:5000/groceries")
-      .then((response) => {
-        setGroceries(response.data);
-      })
-      .catch((error) => {
-        console.log(error);
-      });
+  const fetchGroceries = async () => {
+    try {
+      const response = await axios.get(`${API_URL}/groceries`)
+      setGroceries(response.data)
+    } catch (error) {
+      console.error('Error fetching groceries:', error)
+    }
   }
 
-  // Add grocery
-  function addGrocery() {
+  const addGrocery = async (e) => {
+    e.preventDefault()
+    if (!input.trim()) return
 
-    const grocery = {
-      name: name,
-      quantity: quantity,
-      category: category,
-      purchased: false
-    };
-
-    axios
-      .post("http://localhost:5000/groceries", grocery)
-      .then(() => {
-
-        alert("Grocery Added!");
-
-        setName("");
-        setQuantity("");
-        setCategory("");
-
-        getGroceries();
+    try {
+      const response = await axios.post(`${API_URL}/groceries`, {
+        name: input,
+        quantity: parseInt(quantity),
+        category,
+        purchased: false,
       })
-      .catch((error) => {
-        console.log(error);
-      });
+      setGroceries([...groceries, response.data])
+      setInput('')
+      setQuantity(1)
+      setCategory('Other')
+    } catch (error) {
+      console.error('Error adding grocery:', error)
+    }
   }
 
-  // Delete grocery
-  function deleteGrocery(id) {
-
-    axios
-      .delete("http://localhost:5000/groceries/" + id)
-      .then(() => {
-
-        alert("Grocery Deleted!");
-
-        getGroceries();
-      })
-      .catch((error) => {
-        console.log(error);
-      });
+  const deleteGrocery = async (id) => {
+    try {
+      await axios.delete(`${API_URL}/groceries/${id}`)
+      setGroceries(groceries.filter((item) => item._id !== id))
+    } catch (error) {
+      console.error('Error deleting grocery:', error)
+    }
   }
 
-  // Mark purchased
-  function purchaseGrocery(item) {
-
-    const updatedItem = {
-      name: item.name,
-      quantity: item.quantity,
-      category: item.category,
-      purchased: true
-    };
-
-    axios
-      .put(
-        "http://localhost:5000/groceries/" + item._id,
-        updatedItem
-      )
-      .then(() => {
-
-        getGroceries();
+  const togglePurchased = async (id, purchased) => {
+    try {
+      const response = await axios.put(`${API_URL}/groceries/${id}`, {
+        purchased: !purchased,
       })
-      .catch((error) => {
-        console.log(error);
-      });
+      setGroceries(groceries.map((item) => (item._id === id ? response.data : item)))
+    } catch (error) {
+      console.error('Error updating grocery:', error)
+    }
   }
 
   return (
+    <div className="app">
+      <h1>Grocery List</h1>
 
-    <div className="container">
-
-      <h1>Grocery List App</h1>
-
-      <div className="form">
-
+      <form onSubmit={addGrocery} className="form">
         <input
           type="text"
-          placeholder="Grocery Name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          placeholder="Add item..."
+          className="input"
         />
-
         <input
           type="number"
-          placeholder="Quantity"
           value={quantity}
           onChange={(e) => setQuantity(e.target.value)}
+          min="1"
+          className="input"
         />
+        <select value={category} onChange={(e) => setCategory(e.target.value)} className="input">
+          <option>Other</option>
+          <option>Fruits</option>
+          <option>Vegetables</option>
+          <option>Dairy</option>
+          <option>Meat</option>
+          <option>Grains</option>
+        </select>
+        <button type="submit" className="button">Add</button>
+      </form>
 
-        <input
-          type="text"
-          placeholder="Category"
-          value={category}
-          onChange={(e) => setCategory(e.target.value)}
-        />
-
-        <button onClick={addGrocery}>
-          Add Grocery
-        </button>
-
-      </div>
-
-      <h2>Grocery Items</h2>
-
-      <table>
-
-        <thead>
-
-          <tr>
-            <th>Name</th>
-            <th>Quantity</th>
-            <th>Category</th>
-            <th>Purchased</th>
-            <th>Action</th>
-          </tr>
-
-        </thead>
-
-        <tbody>
-
-          {groceries.map((item) => (
-
-            <tr key={item._id}>
-
-              <td>{item.name}</td>
-
-              <td>{item.quantity}</td>
-
-              <td>{item.category}</td>
-
-              <td>
-                {item.purchased
-                  ? "Yes"
-                  : "No"}
-              </td>
-
-              <td>
-
-                {!item.purchased && (
-
-                  <button
-                    onClick={() =>
-                      purchaseGrocery(item)
-                    }
-                  >
-                    Purchased
-                  </button>
-
-                )}
-
-                <button
-                  className="delete"
-                  onClick={() =>
-                    deleteGrocery(item._id)
-                  }
-                >
-                  Delete
-                </button>
-
-              </td>
-
-            </tr>
-
-          ))}
-
-        </tbody>
-
-      </table>
-
+      <ul className="list">
+        {groceries.map((item) => (
+          <li key={item._id} className={`list-item ${item.purchased ? 'purchased' : ''}`}>
+            <input
+              type="checkbox"
+              checked={item.purchased}
+              onChange={() => togglePurchased(item._id, item.purchased)}
+              className="checkbox"
+            />
+            <div className="item-info">
+              <span className="item-name">{item.name}</span>
+              <span className="item-details">Qty: {item.quantity} | {item.category}</span>
+            </div>
+            <button onClick={() => deleteGrocery(item._id)} className="delete-btn">Delete</button>
+          </li>
+        ))}
+      </ul>
     </div>
-
-  );
+  )
 }
 
-export default App;
+export default App
 

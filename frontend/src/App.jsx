@@ -8,7 +8,7 @@ function App() {
   const [quantity, setQuantity] = useState(1)
   const [category, setCategory] = useState('Other')
 
-  const API_URL = 'http://localhost:5000'
+const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/$/, '')
 
   useEffect(() => {
     fetchGroceries()
@@ -29,12 +29,12 @@ function App() {
 
     try {
       const response = await axios.post(`${API_URL}/groceries`, {
-        name: input,
-        quantity: parseInt(quantity),
+        name: input.trim(),
+        quantity: Number(quantity) || 1,
         category: category,
         purchased: false
       })
-      setGroceries([...groceries, response.data])
+      setGroceries(prev => [...prev, response.data])
       setInput('')
       setQuantity(1)
       setCategory('Other')
@@ -46,18 +46,31 @@ function App() {
   const deleteGrocery = async (id) => {
     try {
       await axios.delete(`${API_URL}/groceries/${id}`)
-      setGroceries(groceries.filter(item => item._id !== id))
+      setGroceries(prev => prev.filter(item => (item._id || item.id) !== id))
     } catch (error) {
       console.error('Error deleting grocery:', error)
     }
   }
 
-  const togglePurchased = async (id, purchased) => {
+  const togglePurchased = async (item) => {
+    const id = item._id || item.id
+    const updatedStatus = !item.purchased
+
     try {
-      const response = await axios.put(`${API_URL}/groceries/${id}`, {
-        purchased: !purchased
+      const response = await axios.patch(`${API_URL}/groceries/${id}`, {
+        purchased: updatedStatus
       })
-      setGroceries(groceries.map(item => item._id === id ? response.data : item))
+
+      setGroceries(prev =>
+        prev.map(g => {
+          if ((g._id || g.id) === id) {
+            return response.data && typeof response.data === 'object' && (response.data._id || response.data.id)
+              ? response.data
+              : { ...g, purchased: updatedStatus }
+          }
+          return g
+        })
+      )
     } catch (error) {
       console.error('Error updating grocery:', error)
     }
@@ -78,7 +91,7 @@ function App() {
         <input
           type="number"
           value={quantity}
-          onChange={(e) => setQuantity(e.target.value)}
+          onChange={(e) => setQuantity(e.target.value === '' ? '' : Math.max(1, parseInt(e.target.value) || 1))}
           min="1"
           className="input"
         />
@@ -94,21 +107,24 @@ function App() {
       </form>
 
       <ul className="list">
-        {groceries.map((item) => (
-          <li key={item._id} className={`list-item ${item.purchased ? 'purchased' : ''}`}>
-            <input
-              type="checkbox"
-              checked={item.purchased}
-              onChange={() => togglePurchased(item._id, item.purchased)}
-              className="checkbox"
-            />
-            <div className="item-info">
-              <span className="item-name">{item.name}</span>
-              <span className="item-details">Qty: {item.quantity} | {item.category}</span>
-            </div>
-            <button onClick={() => deleteGrocery(item._id)} className="delete-btn">Delete</button>
-          </li>
-        ))}
+        {groceries.map((item) => {
+          const itemId = item._id || item.id
+          return (
+            <li key={itemId} className={`list-item ${item.purchased ? 'purchased' : ''}`}>
+              <input
+                type="checkbox"
+                checked={Boolean(item.purchased)}
+                onChange={() => togglePurchased(item)}
+                className="checkbox"
+              />
+              <div className="item-info">
+                <span className="item-name">{item.name}</span>
+                <span className="item-details">Qty: {item.quantity} | {item.category}</span>
+              </div>
+              <button onClick={() => deleteGrocery(itemId)} className="delete-btn">Delete</button>
+            </li>
+          )
+        })}
       </ul>
     </div>
   )

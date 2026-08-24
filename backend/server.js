@@ -34,35 +34,63 @@ app.get("/", (req, res) => {
   res.send("Grocery List App Backend is Running");
 });
 
-app.get("/groceries", async (req, res) => {
-  const groceries = await Grocery.find();
-  res.json(groceries);
+app.get("/groceries", async (req, res, next) => {
+  try {
+    const groceries = await Grocery.find();
+    res.json(groceries);
+  } catch (error) {
+    next(error);
+  }
 });
 
-app.post("/groceries", async (req, res) => {
-  const grocery = new Grocery(req.body);
-
-  await grocery.save();
-
-  res.json(grocery);
+app.post("/groceries", async (req, res, next) => {
+  try {
+    const grocery = new Grocery(req.body);
+    await grocery.save();
+    res.status(201).json(grocery);
+  } catch (error) {
+    next(error);
+  }
 });
 
-app.put("/groceries/:id", async (req, res) => {
-  const grocery = await Grocery.findByIdAndUpdate(
-    req.params.id,
-    req.body,
-    { new: true }
-  );
+const updateGrocery = async (req, res, next) => {
+  try {
+    const grocery = await Grocery.findByIdAndUpdate(
+      req.params.id,
+      req.body,
+      { new: true, runValidators: true }
+    );
 
-  res.json(grocery);
+    if (!grocery) {
+      return res.status(404).json({ message: "Grocery not found" });
+    }
+
+    res.json(grocery);
+  } catch (error) {
+    next(error);
+  }
+};
+
+app.put("/groceries/:id", updateGrocery);
+app.patch("/groceries/:id", updateGrocery);
+
+app.delete("/groceries/:id", async (req, res, next) => {
+  try {
+    const grocery = await Grocery.findByIdAndDelete(req.params.id);
+
+    if (!grocery) {
+      return res.status(404).json({ message: "Grocery not found" });
+    }
+
+    res.json({ message: "Item deleted" });
+  } catch (error) {
+    next(error);
+  }
 });
 
-app.delete("/groceries/:id", async (req, res) => {
-  await Grocery.findByIdAndDelete(req.params.id);
-
-  res.json({
-    message: "Item deleted"
-  });
+app.use((error, req, res, next) => {
+  console.error(error);
+  res.status(500).json({ message: "Server error" });
 });
 
 const PORT = process.env.PORT || 5000;
