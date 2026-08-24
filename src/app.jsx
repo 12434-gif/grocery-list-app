@@ -8,7 +8,7 @@ function App() {
   const [quantity, setQuantity] = useState(1)
   const [category, setCategory] = useState('Other')
 
-  const API_URL = 'http://localhost:5000'
+  const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000'
 
   useEffect(() => {
     fetchGroceries()
@@ -115,4 +115,3 @@ function App() {
 }
 
 export default App
-
