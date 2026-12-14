@@ -1,117 +1,176 @@
-import { useState, useEffect } from 'react'
-import axios from 'axios'
-import './App.css'
+
+import { useState, useEffect } from 'react';
+import axios from 'axios';
+import './App.css';
 
 function App() {
-  const [groceries, setGroceries] = useState([])
-  const [input, setInput] = useState('')
-  const [quantity, setQuantity] = useState('')
-  const [category, setCategory] = useState('Other')
+  const [groceries, setGroceries] = useState([]);
+  const [input, setInput] = useState('');
+  const [quantity, setQuantity] = useState('');
+  const [category, setCategory] = useState('Other');
+  const [price, setPrice] = useState('');
+  const [purchaseDate, setPurchaseDate] = useState('');
+  const [purchasedBy, setPurchasedBy] = useState('');
+  const [editId, setEditId] = useState(null);
 
-  // NEW FIELDS
-  const [price, setPrice] = useState('')
-  const [purchaseDate, setPurchaseDate] = useState('')
-  const [purchasedBy, setPurchasedBy] = useState('')
+  const API_URL = (
+    import.meta.env.VITE_API_URL || 'http://localhost:5000'
+  ).replace(/\/$/, '');
 
-const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/$/, '')
-
+  // Get all groceries
   useEffect(() => {
-    fetchGroceries()
-  }, [])
+    fetchGroceries();
+  }, []);
 
   const fetchGroceries = async () => {
     try {
-      const response = await axios.get(`${API_URL}/groceries`)
-      setGroceries(response.data)
+      const response = await axios.get(`${API_URL}/groceries`);
+      setGroceries(response.data);
     } catch (error) {
-      console.error('Error fetching groceries:', error)
+      console.error('Error fetching groceries:', error);
     }
-  }
+  };
 
-  const addGrocery = async (e) => {
-    e.preventDefault()
+  // Clear form
+  const resetForm = () => {
+    setInput('');
+    setQuantity('');
+    setCategory('Other');
+    setPrice('');
+    setPurchaseDate('');
+    setPurchasedBy('');
+    setEditId(null);
+  };
 
-    if (!input.trim()) return
+  // Add or Update grocery
+  const saveGrocery = async (e) => {
+    e.preventDefault();
+
+    if (!input.trim()) {
+      alert('Please enter item name');
+      return;
+    }
+
+    const groceryData = {
+      name: input.trim(),
+      quantity: Number(quantity) || 1,
+      category,
+      price: Number(price) || 0,
+      purchaseDate,
+      purchasedBy
+    };
 
     try {
-      const response = await axios.post(`${API_URL}/groceries`, {
-        name: input.trim(),
-        quantity: Number(quantity) || 1,
-        category: category,
+      if (editId !== null) {
+        const response = await axios.patch(
+          `${API_URL}/groceries/${editId}`,
+          groceryData
+        );
 
-        // NEW FIELDS
-        price: Number(price) || 0,
-        purchaseDate: purchaseDate,
-        purchasedBy: purchasedBy,
+        setGroceries((prev) =>
+          prev.map((item) =>
+            String(item._id || item.id) === String(editId)
+              ? (response.data || { ...item, ...groceryData })
+              : item
+          )
+        );
 
-        purchased: false
-      })
+        alert('Grocery updated successfully!');
+      } else {
+        const response = await axios.post(
+          `${API_URL}/groceries`,
+          {
+            ...groceryData,
+            purchased: false
+          }
+        );
 
-      setGroceries(prev => [...prev, response.data])
+        setGroceries((prev) => [...prev, response.data]);
 
-      // Clear form
-      setInput('')
-      setQuantity('')
-      setCategory('Other')
-      setPrice('')
-      setPurchaseDate('')
-      setPurchasedBy('')
+        alert('Grocery added successfully!');
+      }
 
+      resetForm();
     } catch (error) {
-      console.error('Error adding grocery:', error)
+      console.error('Error saving grocery:', error);
+      alert('Unable to save grocery. Please check the server.');
     }
-  }
+  };
 
+  // Edit grocery
+  const editGrocery = (item) => {
+    setEditId(item._id || item.id);
+    setInput(item.name || '');
+    setQuantity(String(item.quantity || 1));
+    setCategory(item.category || 'Other');
+    setPrice(String(item.price ?? 0));
+    setPurchaseDate(item.purchaseDate || '');
+    setPurchasedBy(item.purchasedBy || '');
+  };
+
+  // Delete grocery
   const deleteGrocery = async (id) => {
-    try {
-      await axios.delete(`${API_URL}/groceries/${id}`)
-
-      setGroceries(prev =>
-        prev.filter(item => (item._id || item.id) !== id)
-      )
-    } catch (error) {
-      console.error('Error deleting grocery:', error)
+    if (!window.confirm('Are you sure you want to delete this item?')) {
+      return;
     }
-  }
 
+    try {
+      await axios.delete(`${API_URL}/groceries/${id}`);
+
+      setGroceries((prev) =>
+        prev.filter(
+          (item) => String(item._id || item.id) !== String(id)
+        )
+      );
+
+      if (String(editId) === String(id)) {
+        resetForm();
+      }
+    } catch (error) {
+      console.error('Error deleting grocery:', error);
+      alert('Unable to delete grocery');
+    }
+  };
+
+  // Mark grocery as purchased
   const togglePurchased = async (item) => {
-    const id = item._id || item.id
-    const updatedStatus = !item.purchased
+    const id = item._id || item.id;
+    const updatedStatus = !item.purchased;
 
     try {
       const response = await axios.patch(
         `${API_URL}/groceries/${id}`,
-        {
-          purchased: updatedStatus
-        }
-      )
+        { purchased: updatedStatus }
+      );
 
-      setGroceries(prev =>
-        prev.map(g => {
-          if ((g._id || g.id) === id) {
-            return response.data &&
-              typeof response.data === 'object' &&
-              (response.data._id || response.data.id)
-              ? response.data
-              : { ...g, purchased: updatedStatus }
+      setGroceries((prev) =>
+        prev.map((grocery) => {
+          if (
+            String(grocery._id || grocery.id) === String(id)
+          ) {
+            return response.data || {
+              ...grocery,
+              purchased: updatedStatus
+            };
           }
 
-          return g
+          return grocery;
         })
-      )
+      );
     } catch (error) {
-      console.error('Error updating grocery:', error)
+      console.error('Error updating purchase status:', error);
+      alert('Unable to update purchase status');
     }
-  }
+  };
 
   return (
     <div className="app">
 
       <h1>Grocery List</h1>
 
-      <form onSubmit={addGrocery} className="form">
+      {/* Grocery Form */}
+      <form onSubmit={saveGrocery} className="form">
 
-        {/* ITEM NAME */}
         <input
           type="text"
           value={input}
@@ -120,37 +179,28 @@ const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replac
           className="input"
         />
 
-        {/* QUANTITY */}
         <input
           type="number"
           value={quantity}
-          onChange={(e) =>
-            setQuantity(
-              e.target.value === ''
-                ? ''
-                : Math.max(1, parseInt(e.target.value) || 1)
-            )
-          }
+          onChange={(e) => setQuantity(e.target.value)}
           min="1"
           placeholder="Quantity"
           className="input"
         />
 
-        {/* CATEGORY */}
         <select
           value={category}
           onChange={(e) => setCategory(e.target.value)}
           className="input"
         >
-          <option>Other</option>
-          <option>Fruits</option>
-          <option>Vegetables</option>
-          <option>Dairy</option>
-          <option>Meat</option>
-          <option>Grains</option>
+          <option value="Other">Other</option>
+          <option value="Fruits">Fruits</option>
+          <option value="Vegetables">Vegetables</option>
+          <option value="Dairy">Dairy</option>
+          <option value="Meat">Meat</option>
+          <option value="Grains">Grains</option>
         </select>
 
-        {/* PRICE - NEW */}
         <input
           type="number"
           value={price}
@@ -160,7 +210,6 @@ const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replac
           className="input"
         />
 
-        {/* PURCHASE DATE - NEW */}
         <input
           type="date"
           value={purchaseDate}
@@ -168,7 +217,6 @@ const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replac
           className="input"
         />
 
-        {/* PURCHASED BY - NEW */}
         <input
           type="text"
           value={purchasedBy}
@@ -178,25 +226,35 @@ const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replac
         />
 
         <button type="submit" className="button">
-          Add
+          {editId !== null ? 'Update' : 'Add'}
         </button>
+
+        {editId !== null && (
+          <button
+            type="button"
+            onClick={resetForm}
+            className="cancel-btn"
+          >
+            Cancel
+          </button>
+        )}
 
       </form>
 
+      {/* Grocery List */}
       <ul className="list">
 
         {groceries.map((item) => {
-
-          const itemId = item._id || item.id
+          const itemId = item._id || item.id;
 
           return (
-
             <li
               key={itemId}
-              className={`list-item ${item.purchased ? 'purchased' : ''}`}
+              className={`list-item ${
+                item.purchased ? 'purchased' : ''
+              }`}
             >
 
-              {/* CHECKBOX */}
               <input
                 type="checkbox"
                 checked={Boolean(item.purchased)}
@@ -206,17 +264,14 @@ const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replac
 
               <div className="item-info">
 
-                {/* ITEM NAME */}
                 <span className="item-name">
                   {item.name}
                 </span>
 
-                {/* OLD DETAILS */}
                 <span className="item-details">
                   Qty: {item.quantity} | {item.category}
                 </span>
 
-                {/* NEW DETAILS */}
                 <span className="item-details">
                   Price: ₹{item.price || 0}
                 </span>
@@ -231,22 +286,34 @@ const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replac
 
               </div>
 
-              <button
-                onClick={() => deleteGrocery(itemId)}
-                className="delete-btn"
-              >
-                Delete
-              </button>
+              <div className="actions">
+
+                <button
+                  type="button"
+                  onClick={() => editGrocery(item)}
+                  className="edit-btn"
+                >
+                  Edit
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => deleteGrocery(itemId)}
+                  className="delete-btn"
+                >
+                  Delete
+                </button>
+
+              </div>
 
             </li>
-
-          )
+          );
         })}
 
       </ul>
 
     </div>
-  )
+  );
 }
 
-export default App
+export default App;
